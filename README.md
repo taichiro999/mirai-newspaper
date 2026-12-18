@@ -109,3 +109,21 @@ UI（HTML/CSS/JS）を触らず、以下の2ファイルだけで新号を追加
 2. 新しい号の JSON ファイルを `data/issues/YYYY-MM-DD.json` として作成します（`2026-12-20.json` をテンプレートに流用）。
 3. `data/issues/index.json` の `latest` を新しい号IDに変更し、`issues` 配列の先頭に1件追加します。
 4. `git add . && git commit -m "第2号を追加" && git push` で自動公開されます。
+
+---
+
+## 毎週日曜あさ8時 自動発刊（GitHub Actions）
+
+`.github/workflows/weekly-issue.yml` により、**毎週日曜 あさ 07:00（日本時間）** に自動で発刊処理が走り、あさ8時までに GitHub Pages へ公開されます。
+
+### 仕組み
+- **今週末（2026年12月20日 日曜）**：すでに用意済みの `data/issues/2026-12-20.json`（創刊 第1号）を自動で最新号（`latest`）に切り替えて公開します（APIキー不要）。
+- **来週以降（2026年12月27日〜毎週日曜）**：Gemini API（Google検索グラウンディング付き）で直近1週間の実ニュースから新号JSONを自動生成し、`index.json` を更新して公開します。
+
+### 初期設定（1回だけ・来週以降の新号自動生成用）
+1. [Google AI Studio](https://aistudio.google.com/apikey) で Gemini API キーを発行します。
+2. GitHub リポジトリ `taichiro999/mirai-newspaper` の **Settings → Secrets and variables → Actions** を開きます。
+3. **New repository secret** をクリックし、以下のように登録します：
+   - **Name**: `GEMINI_API_KEY`
+   - **Secret**: 発行した API キー
+4. いつでも **Actions →「毎週日曜 みらい新聞 自動発刊」→ Run workflow** から手動テスト・テーマ指定発刊もできます。
