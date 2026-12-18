@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="毎日声に出して読み、一次情報をたしかめ、問いと決断をたのしむWEB版こども新聞『みらい新聞（音読WEB版）』">
+  <meta name="theme-color" content="#1E3A8A">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="みらい新聞">
+  <title>みらい新聞（音読WEB版）</title>
+
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&family=Shippori+Mincho:wght@600;700;800&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="ondoku-on">
+  <!-- マストヘッド（紙面ヘッダー） -->
+  <header class="masthead" id="top">
+    <div class="container masthead-inner">
+      <div class="masthead-top">
+        <div class="masthead-brand">
+          <img src="assets/icons/icon-192.png" alt="みらい新聞アイコン" class="masthead-logo" width="44" height="44">
+          <div>
+            <div class="masthead-kicker">毎週日曜 あさ8時発刊｜声に出して読み、考え、問いを立てるこども新聞</div>
+            <h1 class="masthead-title">みらい新聞 <span class="masthead-badge">音読WEB版</span></h1>
+          </div>
+        </div>
+
+        <div class="masthead-meta">
+          <div class="issue-meta-text">
+            <span id="issue-number" class="issue-number">読み込み中…</span>
+            <span id="issue-date" class="issue-date"></span>
+          </div>
+          <label class="issue-selector-wrap" for="issue-select">
+            <span class="sr-only">バックナンバーを選択</span>
+            <select id="issue-select" class="issue-select" aria-label="バックナンバー切替"></select>
+          </label>
+        </div>
+      </div>
+
+      <!-- コントロールツールバー -->
+      <div class="toolbar" role="toolbar" aria-label="表示と音読の切り替え">
+        <button type="button" id="btn-toggle-ondoku" class="tool-btn is-active" aria-pressed="true">
+          <span class="tool-icon" aria-hidden="true">📖</span>
+          <span>音読モード：<strong id="label-ondoku">ON</strong></span>
+        </button>
+
+        <button type="button" id="btn-toggle-ruby" class="tool-btn is-active" aria-pressed="true">
+          <span class="tool-icon" aria-hidden="true">あ</span>
+          <span>ふりがな：<strong id="label-ruby">ON</strong></span>
+        </button>
+
+        <button type="button" id="btn-open-dict-modal" class="tool-btn tool-btn-indigo">
+          <span class="tool-icon" aria-hidden="true">📘</span>
+          <span>ことば辞典（全<span id="dict-count">0</span>語）</span>
+        </button>
+
+        <button type="button" id="btn-toggle-font" class="tool-btn" aria-pressed="false">
+          <span class="tool-icon" aria-hidden="true">Aa</span>
+          <span>文字：<strong id="label-font">標準</strong></span>
+        </button>
+      </div>
+
+      <!-- 今日のミッション進捗バー -->
+      <div class="progress-strip" id="progress-strip" aria-live="polite">
+        <div class="progress-strip-head">
+          <span class="progress-strip-label">🏅 今日のミッション進捗</span>
+          <div class="progress-strip-right">
+            <span id="master-mini-badge" class="master-mini-badge" hidden>🎉 マスター達成！</span>
+            <span class="progress-count"><strong id="progress-done-count">0</strong> / 6</span>
+          </div>
+        </div>
+        <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="6" aria-valuenow="0" id="progress-bar-track">
+          <div class="progress-fill" id="progress-bar-fill" style="width: 0%;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 紙面ナビゲーションタブ（JSで動的生成） -->
+    <nav class="paper-nav" aria-label="紙面メニュー">
+      <div class="container">
+        <div class="paper-tabs" id="paper-tabs" role="tablist"></div>
+      </div>
+    </nav>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="container main-content" id="main-content">
+    <!-- 読み込み中 / エラー表示 -->
+    <div id="status-banner" class="status-banner" hidden></div>
+
+    <!-- 編集長のひとことコラム -->
+    <section id="editor-column-section" class="editor-column" aria-label="編集長のひとこと"></section>
+
+    <!-- 記事エリア -->
+    <div id="articles-container" class="articles-container"></div>
+
+    <!-- 思考・アウトプットエリア（問いノート・クイズ・リアルミッション・6スタンプ） -->
+    <section id="notebook-section" class="notebook-section" aria-label="問いノートとスタンプ">
+      <!-- 問いノート -->
+      <div class="panel-card" id="question-notebook-card">
+        <div class="panel-header">
+          <div>
+            <span class="section-kicker kicker-indigo">思考アウトプット</span>
+            <h2 class="panel-title">✏️ キミの「問いノート」</h2>
+          </div>
+          <button type="button" id="btn-copy-questions" class="btn-outline-sm">📋 まとめてコピー</button>
+        </div>
+        <p class="panel-desc">記事を読んで「なんでだろう？」「もしこうだったら？」と思った疑問を書きためよう。ヒントをタップしても入力できるよ！</p>
+
+        <div id="question-hints-container" class="hint-chips-group"></div>
+
+        <form id="question-form" class="question-form">
+          <label for="question-input" class="sr-only">疑問を入力</label>
+          <input type="text" id="question-input" class="question-input" placeholder="例：日本の宇宙スタートアップはどうやってお金を集めているの？" maxlength="160" autocomplete="off">
+          <button type="submit" class="btn-primary">＋ 問いを追加</button>
+        </form>
+
+        <ul id="question-list" class="question-list"></ul>
+        <p id="question-empty" class="empty-note">まだ問いがありません。上のヒントをタップするか、自分の「なんで？」を書いてみよう！</p>
+      </div>
+
+      <!-- 今日の1語ミニクイズ & リアルミッション 2カラム -->
+      <div class="two-col-grid">
+        <div class="panel-card" id="word-quiz-card"></div>
+        <div class="panel-card" id="real-mission-card"></div>
+      </div>
+
+      <!-- 6スタンプ読了カード -->
+      <div class="panel-card stamp-card" id="stamp-card">
+        <div class="panel-header">
+          <div>
+            <span class="section-kicker kicker-vermilion">今日の達成カード</span>
+            <h2 class="panel-title">💮 6スタンプ読了カード</h2>
+          </div>
+          <div id="master-badge" class="master-badge" hidden>🏆 マスター達成！</div>
+        </div>
+        <div id="stamp-grid" class="stamp-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p class="footer-brand">みらい新聞（音読WEB版）</p>
+      <p class="footer-note">学習記録はこの端末（ブラウザ）の中にだけ保存されます。検索エンジン非公開設定（noindex）有効。</p>
+    </div>
+  </footer>
+
+  <!-- タップ辞書ボトムポップアップ -->
+  <aside id="dict-popup" class="dict-popup" role="dialog" aria-labelledby="dict-popup-term" aria-hidden="true">
+    <div class="dict-popup-card">
+      <div class="dict-popup-head">
+        <div>
+          <span id="dict-popup-category" class="dict-cat-badge"></span>
+          <h3 id="dict-popup-term" class="dict-popup-term"></h3>
+          <p id="dict-popup-reading" class="dict-popup-reading"></p>
+        </div>
+        <button type="button" id="btn-close-dict-popup" class="icon-close-btn" aria-label="閉じる">✕</button>
+      </div>
+      <div class="dict-popup-body">
+        <div class="dict-meaning-block">
+          <span class="dict-sub-label">わかりやすい意味</span>
+          <p id="dict-popup-meaning"></p>
+        </div>
+        <div class="dict-example-block">
+          <span class="dict-sub-label">💡 身近なたとえ</span>
+          <p id="dict-popup-example"></p>
+        </div>
+      </div>
+      <div class="dict-popup-foot">
+        <span class="dict-checked-note">✓ チェック済みになりました（スタンプ進捗に反映）</span>
+        <button type="button" id="btn-dict-popup-open-all" class="btn-link">辞典一覧を見る →</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- かんたんことば辞典モーダル -->
+  <div id="dict-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="dict-modal-title" hidden>
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <div>
+          <span class="section-kicker kicker-indigo">今号のキーワード</span>
+          <h2 id="dict-modal-title" class="modal-title">📘 かんたんことば辞典</h2>
+        </div>
+        <button type="button" class="icon-close-btn" data-close-modal="dict-modal" aria-label="閉じる">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="dict-search-bar">
+          <input type="search" id="dict-search-input" class="dict-search-input" placeholder="言葉・よみがな・意味で検索…" autocomplete="off">
+        </div>
+        <div id="dict-category-filters" class="dict-category-filters" role="group" aria-label="カテゴリ絞り込み"></div>
+        <div id="dict-modal-list" class="dict-modal-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 脱線防止 YouTube プレイヤーモーダル -->
+  <div id="youtube-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="yt-modal-title" hidden>
+    <div class="modal-dialog modal-video">
+      <div class="modal-header">
+        <div>
+          <span class="section-kicker kicker-vermilion">脱線防止ガード付きプレイヤー</span>
+          <h2 id="yt-modal-title" class="modal-title">現場の映像を見る</h2>
+        </div>
+        <button type="button" class="icon-close-btn" data-close-modal="youtube-modal" aria-label="閉じる">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="yt-stage">
+          <div id="yt-player-mount" class="yt-player-mount"></div>
+          <div id="yt-guard-overlay" class="yt-guard-overlay" hidden>
+            <div class="yt-guard-content">
+              <div class="yt-guard-icon">🛡️</div>
+              <h3 class="yt-guard-title">視聴完了！関連動画へは飛ばないよ</h3>
+              <p class="yt-guard-desc">映像で見たことを思い出しながら、記事の「1分ミッション」や「問いノート」に挑戦しよう！</p>
+              <div class="yt-guard-actions">
+                <button type="button" id="btn-yt-back-to-article" class="btn-primary">記事の問いに戻る</button>
+                <button type="button" id="btn-yt-replay" class="btn-outline">↻ もう1回見る</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p id="yt-modal-note" class="yt-modal-note"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 一次情報（外部サイト）確認クッションモーダル -->
+  <div id="external-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ext-modal-title" hidden>
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <div>
+          <span class="section-kicker kicker-indigo">一次情報を自分の目で確認しよう</span>
+          <h2 id="ext-modal-title" class="modal-title">外部サイトへ移動します</h2>
+        </div>
+        <button type="button" class="icon-close-btn" data-close-modal="external-modal" aria-label="閉じる">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="ext-modal-label" class="ext-modal-label"></p>
+        <div class="ext-url-box">
+          <div class="ext-domain">🌐 移動先ドメイン：<strong id="ext-modal-domain"></strong></div>
+          <div id="ext-modal-url" class="ext-url"></div>
+        </div>
+        <p class="ext-caution">一次情報を確かめたら、タブを閉じて『みらい新聞』に戻ってきてね！</p>
+        <div class="ext-actions">
+          <button type="button" class="btn-outline" data-close-modal="external-modal">新聞にとどまる</button>
+          <a id="ext-modal-go" href="#" target="_blank" rel="noopener noreferrer" class="btn-primary">外部サイトを開く ↗</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
