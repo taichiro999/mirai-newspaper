@@ -430,10 +430,10 @@ function renderDecisionHtml(article, dState, checked) {
   const choicesHtml = dec.choices
     .map(
       (c) => `
-      <button type="button" class="choice-btn ${dState.choice === c.id ? 'is-selected' : ''}" data-action="pick-choice" data-article-id="${escapeHtml(article.id)}" data-choice-id="${escapeHtml(c.id)}">
+      <div role="button" tabindex="0" class="choice-btn ${dState.choice === c.id ? 'is-selected' : ''}" data-action="pick-choice" data-article-id="${escapeHtml(article.id)}" data-choice-id="${escapeHtml(c.id)}" aria-pressed="${dState.choice === c.id}">
         <span class="choice-label">${parseRichText(c.label, checked)}</span>
         ${c.sub ? `<span class="choice-sub">${parseRichText(c.sub, checked)}</span>` : ''}
-      </button>`
+      </div>`
     )
     .join('');
 
@@ -445,9 +445,9 @@ function renderDecisionHtml(article, dState, checked) {
           ${dec.reasons
             .map(
               (r) => `
-              <button type="button" class="reason-chip ${dState.reason === r.id ? 'is-selected' : ''}" data-action="pick-reason" data-article-id="${escapeHtml(article.id)}" data-reason-id="${escapeHtml(r.id)}">
+              <div role="button" tabindex="0" class="reason-chip ${dState.reason === r.id ? 'is-selected' : ''}" data-action="pick-reason" data-article-id="${escapeHtml(article.id)}" data-reason-id="${escapeHtml(r.id)}" aria-pressed="${dState.reason === r.id}">
                 ${parseRichText(r.label, checked)}
-              </button>`
+              </div>`
             )
             .join('')}
         </div>
@@ -543,7 +543,7 @@ function renderWordQuiz() {
         if (opt.correct) cls += ' is-correct';
         else if (opt.id === answered) cls += ' is-wrong';
       }
-      return `<button type="button" class="${cls}" data-action="answer-quiz" data-opt-id="${escapeHtml(opt.id)}">${parseRichText(opt.text, checked)}</button>`;
+      return `<div role="button" tabindex="0" class="${cls}" data-action="answer-quiz" data-opt-id="${escapeHtml(opt.id)}">${parseRichText(opt.text, checked)}</div>`;
     })
     .join('');
 
@@ -975,13 +975,19 @@ function bindGlobalEvents() {
     els.extModal.hidden = true;
   });
 
-  // Escape キーでモーダル・ポップアップを閉じる
+  // Escape キーでモーダル・ポップアップを閉じる & role="button" のキーボード操作
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
-    if (!els.ytModal.hidden) ytGuard.close();
-    else if (!els.dictModal.hidden) els.dictModal.hidden = true;
-    else if (!els.extModal.hidden) els.extModal.hidden = true;
-    else closeDictPopup();
+    if (e.key === 'Escape') {
+      if (!els.ytModal.hidden) ytGuard.close();
+      else if (!els.dictModal.hidden) els.dictModal.hidden = true;
+      else if (!els.extModal.hidden) els.extModal.hidden = true;
+      else closeDictPopup();
+      return;
+    }
+    if ((e.key === 'Enter' || e.key === ' ') && e.target?.getAttribute?.('role') === 'button') {
+      e.preventDefault();
+      e.target.click();
+    }
   });
 }
 

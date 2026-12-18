@@ -784,24 +784,31 @@ body.ondoku-on .ondoku-hint {
 
 .decision-choices {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
   margin-bottom: 14px;
+  align-items: stretch;
 }
 
 .choice-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 6px;
   text-align: left;
   background: #fff;
   border: 1.5px solid var(--border-strong);
   border-radius: var(--radius-sm);
-  padding: 12px 14px;
+  padding: 14px 15px;
   cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
 }
 
-.choice-btn:hover {
+.choice-btn:hover, .choice-btn:focus-visible {
   border-color: var(--indigo);
   background: var(--indigo-soft);
+  outline: none;
 }
 
 .choice-btn.is-selected {
@@ -815,15 +822,20 @@ body.ondoku-on .ondoku-hint {
   font-weight: 700;
   font-size: 0.96rem;
   color: var(--ink);
-  margin-bottom: 4px;
-  line-height: 1.65;
+  line-height: 1.85;
 }
 
 .choice-sub {
   display: block;
-  font-size: 0.82rem;
+  font-size: 0.84rem;
   color: var(--ink-muted);
-  line-height: 1.6;
+  line-height: 1.85;
+}
+
+@media (max-width: 720px) {
+  .decision-choices {
+    grid-template-columns: 1fr;
+  }
 }
 
 .reason-step {
