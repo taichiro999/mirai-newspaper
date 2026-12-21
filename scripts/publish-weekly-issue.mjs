@@ -84,7 +84,23 @@ function validateIssue(issue, expectedId) {
   return issue;
 }
 
-async function generateIssueWithGemini({ ymd, jpDate, issueNumber, themeHint, recentThemes }) {
+async function collectPastDictionaryTerms(issues, maxIssues = 6) {
+  const seen = new Set();
+  for (const item of issues.slice(0, maxIssues)) {
+    const filePath = path.join(ROOT, item.file);
+    try {
+      const data = JSON.parse(await fs.readFile(filePath, 'utf8'));
+      for (const term of Object.keys(data.dictionary || {})) {
+        seen.add(term);
+      }
+    } catch {
+      // 読み込みできない号があってもスキップして続行
+    }
+  }
+  return Array.from(seen).slice(0, 40);
+}
+
+async function generateIssueWithGemini({ ymd, jpDate, issueNumber, themeHint, recentThemes, pastTerms }) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     throw new Error(
@@ -92,12 +108,18 @@ async function generateIssueWithGemini({ ymd, jpDate, issueNumber, themeHint, re
     );
   }
 
+  const pastTermsLine =
+    pastTerms && pastTerms.length > 0
+      ? `\n- 【過去号のことば辞典からの自然な復習】これまでに出た役立つ言葉（${pastTerms.join('、')}）のうち、今回のニュースに自然に当てはまる言葉があれば無理のない範囲で1〜3語を再登場させ、今号の dictionary にも含める（文脈に合わない言葉はわざと使わなくてよい）。`
+      : '';
+
   const prompt = `あなたは小学生向けデジタル音読新聞『みらい新聞（音読WEB版）』の編集長です。
 Google検索を使って直近1週間の実際の最新ニュース（日本および世界）を調べ、${jpDate}発刊の「${issueNumber}」の新聞データを JSON 形式で作成してください。
 
 【対象読者・編集方針】
 - 小学3年生〜高学年。ひらがな過多にせず、通常の漢字表記をベースに小4以上〜中学レベルの漢字へ {漢字|ふりがな} のルビ記法をつける。
-- ビジネス・科学・社会の重要語（10〜12語）を dictionary に定義し、記事本文や決断ミッション内で [[語句]] または [[辞書キー|{漢字|ふりがな}]] としてリンクする。
+- ビジネス・科学・社会の重要語（10〜12語）を dictionary に定義し、記事本文・リード文・決断ミッション・編集長フィードバック内で [[語句]] または [[辞書キー|{漢字|ふりがな}]] としてリンクする。
+- 【ことばの自然な反復】役に立つ重要語がしっかり身につくよう、dictionary の言葉のうち記事の核になる言葉は1回きりで終わらせず、リード文・本文の別段落・決断ミッション・フィードバックなどにまたがって **自然な文脈の中で2〜3回ほど繰り返し登場** させる（ただし不自然にわざと詰め込む必要はない）。${pastTermsLine}
 - 過去のテーマ（${recentThemes.join(' / ')}）と重複しない新しい2つのテーマを選ぶ。${themeHint ? `\n- 今回の希望テーマヒント: ${themeHint}` : ''}
 - 各記事の本文（paragraphs）は4段落、合計300〜450字程度で、声に出して1.5〜2分で気持ちよく音読できるリズムにする。
 - sources には実際に存在する信頼できる公式サイト・報道機関のURLを入れる。
@@ -251,14 +273,17 @@ async function main() {
   // ケース2: 新規号を Gemini API で自動生成
   const issueNumber = computeNextIssueNumber(indexData.issues);
   const recentThemes = indexData.issues.slice(0, 6).map((i) => i.theme);
+  const pastTerms = await collectPastDictionaryTerms(indexData.issues);
 
   if (DRY_RUN) {
-    console.log(`[DRY RUN] 新規号 ${issueNumber} (${ymd}) を生成予定です（GEMINI_API_KEY: ${process.env.GEMINI_API_KEY ? '設定あり' : '未設定'}）。`);
+    console.log(
+      `[DRY RUN] 新規号 ${issueNumber} (${ymd}) を生成予定です（GEMINI_API_KEY: ${process.env.GEMINI_API_KEY ? '設定あり' : '未設定'}、過去号の復習候補ワード: ${pastTerms.length}語）。`
+    );
     return;
   }
 
-  console.log(`[mirai-newspaper] 新規号 ${issueNumber} (${ymd}) を Gemini API で生成中...`);
-  const newIssue = await generateIssueWithGemini({ ymd, jpDate, issueNumber, themeHint, recentThemes });
+  console.log(`[mirai-newspaper] 新規号 ${issueNumber} (${ymd}) を Gemini API で生成中...（過去号ワード ${pastTerms.length}語を参照）`);
+  const newIssue = await generateIssueWithGemini({ ymd, jpDate, issueNumber, themeHint, recentThemes, pastTerms });
 
   await fs.writeFile(issueFileAbs, `${JSON.stringify(newIssue, null, 2)}\n`, 'utf8');
 
