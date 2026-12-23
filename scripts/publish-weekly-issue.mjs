@@ -33,7 +33,7 @@ function getJstDateInfo(overrideYmd) {
   const weekdays = ['日', '月', '火', '水', '木', '金', '土'];
   const ymd = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
   const jpDate = `${year}年${month}月${day}日（${weekdays[weekdayIdx]}）`;
-  return { ymd, jpDate };
+  return { ymd, jpDate, weekdayIdx };
 }
 
 function computeNextIssueNumber(issues) {
@@ -227,9 +227,22 @@ async function main() {
   const argDate = process.argv.find((a) => a.startsWith('--date='))?.split('=')[1];
   const targetDate = argDate || process.env.TARGET_DATE || '';
   const themeHint = (process.env.THEME_HINT || '').trim();
-  const { ymd, jpDate } = getJstDateInfo(targetDate);
+  const isManualOverride = Boolean(targetDate);
+  const { ymd, jpDate, weekdayIdx } = getJstDateInfo(targetDate);
 
   console.log(`[mirai-newspaper] Target JST date: ${ymd} (${jpDate})${DRY_RUN ? ' [DRY RUN]' : ''}`);
+
+  // 臨時スケジュール制御（2026-12-25 繰り上げ発刊・2026-12-27 スキップ）
+  if (!isManualOverride) {
+    if (ymd === '2026-12-27') {
+      console.log('[mirai-newspaper] 今週は 2026-12-25（金）に繰り上げ発刊済みのため、12/27（日）の自動発刊はスキップします。');
+      return;
+    }
+    if (weekdayIdx !== 0 && ymd !== '2026-12-25') {
+      console.log(`[mirai-newspaper] ${jpDate} は通常の発刊曜日ではないためスキップします。`);
+      return;
+    }
+  }
 
   const indexRaw = await fs.readFile(INDEX_PATH, 'utf8');
   const indexData = JSON.parse(indexRaw);

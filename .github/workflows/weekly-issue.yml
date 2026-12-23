@@ -4,6 +4,8 @@ on:
   schedule:
     # 毎週日曜 あさ 07:00 JST（= 土曜 22:00 UTC）に実行し、08:00 JST までに GitHub Pages へ公開
     - cron: '0 22 * * 6'
+    # 臨時発刊：2026年12月25日（金）あさ 07:00 JST（= 12月24日 22:00 UTC）
+    - cron: '0 22 24 12 *'
   workflow_dispatch:
     inputs:
       target_date:
