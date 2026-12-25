@@ -100,7 +100,77 @@ async function collectPastDictionaryTerms(issues, maxIssues = 6) {
   return Array.from(seen).slice(0, 40);
 }
 
-async function generateIssueWithGemini({ ymd, jpDate, issueNumber, themeHint, recentThemes, pastTerms }) {
+const GENRE_POOL = [
+  {
+    id: 'politics',
+    label: '政治・国際関係・地政学',
+    keywords: ['政治', '国際', '地政学', '外交', '選挙', '法律', '安全保障', '条約', '国連'],
+    description: '世界の国々のつながり、貿易や資源をめぐる地政学、日本の政治や法律・ルールづくり',
+  },
+  {
+    id: 'history',
+    label: '歴史・文化・地理',
+    keywords: ['歴史', '文化', '地理', '遺産', '伝統', '遺跡', '芸術', '建築', 'スポーツ'],
+    description: '歴史の出来事と現代ニュースのつながり、世界の文化・伝統・地理・スポーツや建築',
+  },
+  {
+    id: 'society',
+    label: '社会問題・くらし・教育',
+    keywords: ['社会問題', 'くらし', '教育', '防災', '医療', '高齢', '少子', '地域', '食料'],
+    description: '少子高齢化、防災、働き方、学校や地域の課題、食料や医療など身近な社会問題',
+  },
+  {
+    id: 'economy',
+    label: '経済・ビジネス・お金の仕組み',
+    keywords: ['経済', 'ビジネス', '物価', '円安', '為替', '貿易', '税金', '企業', '産業'],
+    description: '物価や為替（円安・円高）、世界の貿易、企業の工夫、税金やお金の流れ',
+  },
+  {
+    id: 'environment',
+    label: '環境・エネルギー・自然',
+    keywords: ['環境', 'エネルギー', '自然', '気候', '温暖化', '再生可能', '海', '森', '生き物'],
+    description: '気候変動、再生可能エネルギー、海や森の生き物、資源リサイクルや地球環境',
+  },
+  {
+    id: 'science',
+    label: '科学・テクノロジー・宇宙',
+    keywords: ['科学', '宇宙', 'AI', 'ロボット', 'テクノロジー', '衛星', '自動運転'],
+    description: '宇宙、AI、ロボット、医学、新素材などの科学技術',
+  },
+];
+
+async function selectBalancedGenres(issues, lookback = 3) {
+  const counts = Object.fromEntries(GENRE_POOL.map((g) => [g.id, 0]));
+  const recentSections = [];
+
+  for (const [idx, item] of issues.slice(0, lookback).entries()) {
+    const weight = lookback - idx; // 直近号ほど重くペナルティ
+    const filePath = path.join(ROOT, item.file);
+    let combinedText = item.theme || '';
+    try {
+      const data = JSON.parse(await fs.readFile(filePath, 'utf8'));
+      const sections = (data.articles || []).map((a) => a.section || '').filter(Boolean);
+      recentSections.push(...sections);
+      combinedText += ' ' + sections.join(' ');
+    } catch {
+      // ignore
+    }
+    for (const genre of GENRE_POOL) {
+      if (genre.keywords.some((kw) => combinedText.includes(kw))) {
+        counts[genre.id] += weight;
+      }
+    }
+  }
+
+  const ranked = [...GENRE_POOL].sort((a, b) => counts[a.id] - counts[b.id]);
+  return {
+    frontGenre: ranked[0],
+    featureGenre: ranked[1],
+    recentSections: recentSections.slice(0, 6),
+  };
+}
+
+async function generateIssueWithGemini({ ymd, jpDate, issueNumber, themeHint, recentThemes, pastTerms, genrePlan }) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     throw new Error(
@@ -113,14 +183,22 @@ async function generateIssueWithGemini({ ymd, jpDate, issueNumber, themeHint, re
       ? `\n- 【過去号のことば辞典からの自然な復習】これまでに出た役立つ言葉（${pastTerms.join('、')}）のうち、今回のニュースに自然に当てはまる言葉があれば無理のない範囲で1〜3語を再登場させ、今号の dictionary にも含める（文脈に合わない言葉はわざと使わなくてよい）。`
       : '';
 
+  const genreInstruction = themeHint
+    ? `- 今回の希望テーマヒント: ${themeHint}`
+    : `- 【ジャンルの多様性・偏り防止（重要）】科学や宇宙ばかりに偏らないよう、今回は以下の2ジャンルを中心に構成すること：
+  - 1面トップおすすめジャンル：「${genrePlan.frontGenre.label}」（例：${genrePlan.frontGenre.description}）
+  - 2面特集おすすめジャンル：「${genrePlan.featureGenre.label}」（例：${genrePlan.featureGenre.description}）
+  - 直近号のジャンル（${genrePlan.recentSections.join(' / ')}）とは異なる切り口を選び、政治・地政学・歴史・社会問題などを扱う際は、特定の立場を押し付けず複数の視点や背景をフェアにわかりやすく紹介すること。`;
+
   const prompt = `あなたは小学生向けデジタル音読新聞『みらい新聞（音読WEB版）』の編集長です。
 Google検索を使って直近1週間の実際の最新ニュース（日本および世界）を調べ、${jpDate}発刊の「${issueNumber}」の新聞データを JSON 形式で作成してください。
 
 【対象読者・編集方針】
 - 小学3年生〜高学年。ひらがな過多にせず、通常の漢字表記をベースに小4以上〜中学レベルの漢字へ {漢字|ふりがな} のルビ記法をつける。
-- ビジネス・科学・社会の重要語（10〜12語）を dictionary に定義し、記事本文・リード文・決断ミッション・編集長フィードバック内で [[語句]] または [[辞書キー|{漢字|ふりがな}]] としてリンクする。
+- 政治・国際・歴史・経済・社会・科学の重要語（10〜12語）を dictionary に定義し、記事本文・リード文・決断ミッション・編集長フィードバック内で [[語句]] または [[辞書キー|{漢字|ふりがな}]] としてリンクする。
 - 【ことばの自然な反復】役に立つ重要語がしっかり身につくよう、dictionary の言葉のうち記事の核になる言葉は1回きりで終わらせず、リード文・本文の別段落・決断ミッション・フィードバックなどにまたがって **自然な文脈の中で2〜3回ほど繰り返し登場** させる（ただし不自然にわざと詰め込む必要はない）。${pastTermsLine}
-- 過去のテーマ（${recentThemes.join(' / ')}）と重複しない新しい2つのテーマを選ぶ。${themeHint ? `\n- 今回の希望テーマヒント: ${themeHint}` : ''}
+${genreInstruction}
+- 過去のテーマ（${recentThemes.join(' / ')}）と重複しない新しい2つのテーマを選ぶ。
 - 各記事の本文（paragraphs）は4段落、合計300〜450字程度で、声に出して1.5〜2分で気持ちよく音読できるリズムにする。
 - sources には実際に存在する信頼できる公式サイト・報道機関のURLを入れる。
 - video フィールドは未確認のYouTube IDを避けるため省略してよい。
@@ -321,16 +399,19 @@ async function main() {
   const issueNumber = computeNextIssueNumber(indexData.issues);
   const recentThemes = indexData.issues.slice(0, 6).map((i) => i.theme);
   const pastTerms = await collectPastDictionaryTerms(indexData.issues);
+  const genrePlan = await selectBalancedGenres(indexData.issues);
 
   if (DRY_RUN) {
     console.log(
-      `[DRY RUN] 新規号 ${issueNumber} (${ymd}) を生成予定です（GEMINI_API_KEY: ${process.env.GEMINI_API_KEY ? '設定あり' : '未設定'}、過去号の復習候補ワード: ${pastTerms.length}語）。`
+      `[DRY RUN] 新規号 ${issueNumber} (${ymd}) を生成予定です（おすすめジャンル: 1面「${genrePlan.frontGenre.label}」× 2面「${genrePlan.featureGenre.label}」、過去号の復習候補ワード: ${pastTerms.length}語）。`
     );
     return;
   }
 
-  console.log(`[mirai-newspaper] 新規号 ${issueNumber} (${ymd}) を Gemini API で生成中...（過去号ワード ${pastTerms.length}語を参照）`);
-  const newIssue = await generateIssueWithGemini({ ymd, jpDate, issueNumber, themeHint, recentThemes, pastTerms });
+  console.log(
+    `[mirai-newspaper] 新規号 ${issueNumber} (${ymd}) を Gemini API で生成中...（1面: ${genrePlan.frontGenre.label} / 2面: ${genrePlan.featureGenre.label} / 復習候補: ${pastTerms.length}語）`
+  );
+  const newIssue = await generateIssueWithGemini({ ymd, jpDate, issueNumber, themeHint, recentThemes, pastTerms, genrePlan });
 
   await fs.writeFile(issueFileAbs, `${JSON.stringify(newIssue, null, 2)}\n`, 'utf8');
 
