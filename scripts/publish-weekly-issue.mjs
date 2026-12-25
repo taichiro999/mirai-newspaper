@@ -195,32 +195,66 @@ Google検索を使って直近1週間の実際の最新ニュース（日本お�
   }
 }`;
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      tools: [{ google_search: {} }],
-      generationConfig: {
-        temperature: 0.7,
+  const strategies = [
+    {
+      label: 'gemini-2.5-flash + google_search',
+      model: 'gemini-2.5-flash',
+      body: {
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        tools: [{ google_search: {} }],
+        generationConfig: { temperature: 0.7 },
       },
-    }),
-  });
+    },
+    {
+      label: 'gemini-2.5-flash (JSON mode)',
+      model: 'gemini-2.5-flash',
+      body: {
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.7, responseMimeType: 'application/json' },
+      },
+    },
+    {
+      label: 'gemini-2.5-flash-lite (JSON mode)',
+      model: 'gemini-2.5-flash-lite',
+      body: {
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.7, responseMimeType: 'application/json' },
+      },
+    },
+  ];
 
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`Gemini API エラー (${res.status}): ${errText.slice(0, 400)}`);
+  const errors = [];
+  for (const st of strategies) {
+    try {
+      console.log(`[mirai-newspaper] Trying ${st.label}...`);
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${st.model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(st.body),
+      });
+
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(`HTTP ${res.status}: ${errText.slice(0, 300)}`);
+      }
+
+      const data = await res.json();
+      const text = (data.candidates?.[0]?.content?.parts || [])
+        .map((p) => p.text || '')
+        .join('\n')
+        .trim();
+
+      const parsed = extractJson(text);
+      return validateIssue(parsed, ymd);
+    } catch (err) {
+      const msg = `${st.label} failed: ${err.message}`;
+      console.warn(`[mirai-newspaper] ${msg}`);
+      errors.push(msg);
+    }
   }
 
-  const data = await res.json();
-  const text = (data.candidates?.[0]?.content?.parts || [])
-    .map((p) => p.text || '')
-    .join('\n')
-    .trim();
-
-  const parsed = extractJson(text);
-  return validateIssue(parsed, ymd);
+  throw new Error(`すべての生成方式が失敗しました: ${errors.join(' | ')}`);
 }
 
 async function main() {
@@ -319,6 +353,7 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error('[mirai-newspaper] エラー:', err.message);
+  const msg = String(err?.message || err).replace(/\r?\n/g, ' ');
+  console.error(`::error::[mirai-newspaper] ${msg}`);
   process.exit(1);
 });
